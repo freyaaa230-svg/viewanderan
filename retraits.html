@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retraits - ViewAndEarn</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .wd-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 0; border-bottom: 1px solid #222;
+    }
+    .wd-item:last-child { border-bottom: none; }
+    .wd-pill {
+      font-size: 0.75rem; font-weight: 700; padding: 4px 10px;
+      border-radius: 999px; white-space: nowrap;
+    }
+    .wd-pending { background: rgba(245,158,11,0.16); color: #fbbf24; }
+    .wd-paid { background: rgba(34,197,94,0.16); color: #4ade80; }
+    .wd-rejected { background: rgba(239,68,68,0.16); color: #f87171; }
+    .country-badge {
+      display: inline-block; font-size: 0.78rem; color: #f97316;
+      background: rgba(249,115,22,0.12); padding: 4px 10px; border-radius: 999px; margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="dashboard.html" class="brand">
+      <div class="brand-icon">▶</div>
+      <span class="site-name">ViewAndEarn</span>
+    </a>
+    <div class="nav-actions">
+      <a href="dashboard.html" class="icon-btn">← Retour</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="balance-card">
+      <div>
+        <div class="sub">Solde disponible pour retrait</div>
+        <div class="amount" id="wd-balance">0 FCFA</div>
+      </div>
+      <div class="wallet-badge">💳</div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">💸 Demander un retrait</div>
+      <div class="country-badge" id="wd-country-badge">Pays : ...</div>
+      <div id="wd-alert" class="alert"></div>
+
+      <form id="wd-form">
+        <div class="form-group">
+          <label for="wd-amount">Montant (FCFA) — minimum 1 000 FCFA</label>
+          <input type="number" id="wd-amount" min="1000" step="100" placeholder="Ex: 2000" required />
+        </div>
+        <div class="form-group">
+          <label for="wd-method">Moyen de retrait</label>
+          <select id="wd-method" required></select>
+        </div>
+        <div class="form-group" id="wd-custom-group" style="display: none;">
+          <label for="wd-custom-method">Nom du moyen de retrait</label>
+          <input type="text" id="wd-custom-method" placeholder="Ex: Payeer, Airtel Money, USDT TRC20..." />
+        </div>
+        <div class="form-group">
+          <label for="wd-momo">Numéro / Compte de réception</label>
+          <input type="text" id="wd-momo" required />
+        </div>
+        <button type="submit" id="wd-btn" class="btn btn-orange">Envoyer la demande</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="section-title">📋 Mes demandes de retrait</div>
+      <div id="wd-history">
+        <p style="color: var(--muted); font-size: 0.88rem;">Chargement...</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">© 2026 <span class="site-name">ViewAndEarn</span>. Tous droits réservés.</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    let userId = null;
+    const alertBox = document.getElementById("wd-alert");
+    const methodSelect = document.getElementById("wd-method");
+    const customGroup = document.getElementById("wd-custom-group");
+    const customInput = document.getElementById("wd-custom-method");
+    const momoInput = document.getElementById("wd-momo");
+
+    function showAlert(msg, type = "error") {
+      alertBox.className = "alert " + type;
+      alertBox.textContent = msg;
+    }
+
+    function toggleCustomMethod() {
+      const isOther = methodSelect.value === "Autre";
+      customGroup.style.display = isOther ? "block" : "none";
+      customInput.required = isOther;
+    }
+
+    methodSelect.addEventListener("change", toggleCustomMethod);
+
+    async function init() {
+      const { data: s } = await db.auth.getSession();
+      if (!s.session) { window.location.href = "index.html"; return; }
+      userId = s.session.user.id;
+
+      const { data: p, error } = await db.from("profiles").select("*").eq("id", userId).single();
+      if (error || !p) { window.location.href = "index.html"; return; }
+      if (p.is_active !== true && p.is_admin !== true) { window.location.href = "attente.html"; return; }
+
+      const country = p.country || "Autre";
+      const cfg = getCountryPayoutConfig(country);
+
+      document.getElementById("wd-balance").textContent = formatFCFA(p.balance);
+      document.getElementById("wd-country-badge").textContent = "Pays : " + country;
+      momoInput.placeholder = cfg.placeholder;
+
+      methodSelect.innerHTML = "";
+      cfg.methods.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m; opt.textContent = m;
+        methodSelect.appendChild(opt);
+      });
+
+      const saved = parseSavedPayout(p.mobile_money, cfg.methods);
+      methodSelect.value = saved.method;
+      customInput.value = saved.customMethod;
+      momoInput.value = saved.number;
+      toggleCustomMethod();
+
+      await loadHistory();
+    }
+
+    async function loadHistory() {
+      const { data, error } = await db
+        .from("withdrawals")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false });
+
+      const el = document.getElementById("wd-history");
+      el.innerHTML = "";
+      if (error) { el.innerHTML = '<p style="color:#f87171;">Erreur de chargement.</p>'; return; }
+
+      const list = data || [];
+      if (!list.length) {
+        el.innerHTML = '<p style="color:var(--muted); font-size:0.88rem;">Aucune demande de retrait pour le moment.</p>';
+        return;
+      }
+
+      list.forEach(w => {
+        const row = document.createElement("div"); row.className = "wd-item";
+        const left = document.createElement("div");
+        const amt = document.createElement("div"); amt.style.fontWeight = "700"; amt.style.color = "#fff";
+        amt.textContent = formatFCFA(w.amount_fcfa);
+        const sub = document.createElement("div"); sub.style.fontSize = "0.8rem"; sub.style.color = "#9ca3af";
+        sub.textContent = `${w.mobile_money} • ${new Date(w.created_at).toLocaleString("fr-FR")}`;
+        left.append(amt, sub);
+
+        const pill = document.createElement("span");
+        pill.className = "wd-pill " + (w.status === "paid" ? "wd-paid" : w.status === "rejected" ? "wd-rejected" : "wd-pending");
+        pill.textContent = w.status === "paid" ? "Payé" : w.status === "rejected" ? "Refusé" : "En attente";
+
+        row.append(left, pill);
+        el.appendChild(row);
+      });
+    }
+
+    document.getElementById("wd-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      alertBox.className = "alert"; alertBox.textContent = "";
+
+      const amount = parseInt(document.getElementById("wd-amount").value, 10);
+      const method = methodSelect.value === "Autre" ? customInput.value.trim() : methodSelect.value;
+      const number = momoInput.value.trim();
+
+      if (!method) { showAlert("Veuillez préciser le moyen de retrait.", "error"); return; }
+      if (number.length < 6) { showAlert("Veuillez entrer un numéro ou compte valide.", "error"); return; }
+
+      const btn = document.getElementById("wd-btn");
+      btn.disabled = true; btn.textContent = "Envoi en cours...";
+
+      const { data, error } = await db.rpc("request_withdrawal", {
+        p_amount_fcfa: amount,
+        p_mobile_money: `${method} - ${number}`
+      });
+
+      btn.disabled = false; btn.textContent = "Envoyer la demande";
+      if (error) { showAlert(error.message, "error"); return; }
+
+      document.getElementById("wd-balance").textContent = formatFCFA(data.balance);
+      document.getElementById("wd-amount").value = "";
+      showAlert("Demande envoyée ! Elle apparaît maintenant dans votre panneau Admin.", "success");
+      await loadHistory();
+    });
+
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mon Profil - ViewAndEarn</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="dashboard.html" class="brand">
+      <div class="brand-icon">▶</div>
+      <span class="site-name">ViewAndEarn</span>
+    </a>
+    <div class="nav-actions">
+      <a href="dashboard.html" class="icon-btn">← Retour</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <div class="section-title">👤 Informations du profil</div>
+      <div id="profile-alert" class="alert"></div>
+
+      <form id="profile-form">
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="prof-email" disabled style="opacity: 0.6;" />
+        </div>
+        <div class="form-group">
+          <label>Pays</label>
+          <input type="text" id="prof-country" disabled style="opacity: 0.6;" />
+        </div>
+        <div class="form-group">
+          <label for="prof-username">Pseudo</label>
+          <input type="text" id="prof-username" required />
+        </div>
+        <div class="form-group">
+          <label for="prof-method">Moyen de retrait par défaut</label>
+          <select id="prof-method"></select>
+        </div>
+        <div class="form-group" id="prof-custom-group" style="display: none;">
+          <label for="prof-custom-method">Nom du moyen de retrait</label>
+          <input type="text" id="prof-custom-method" placeholder="Ex: Payeer, Airtel Money, USDT..." />
+        </div>
+        <div class="form-group">
+          <label for="prof-momo">Numéro / Compte de retrait</label>
+          <input type="text" id="prof-momo" />
+        </div>
+        <button type="submit" id="save-btn" class="btn btn-orange">Enregistrer les modifications</button>
+      </form>
+    </div>
+
+    <div class="card" id="parrainage">
+      <div class="section-title">👥 Mon lien de parrainage</div>
+      <p style="font-size: 0.88rem; color: var(--muted); margin-bottom: 12px;">
+        Partagez votre code ou votre lien avec vos amis pour qu'ils rejoignent la plateforme.
+      </p>
+      <div class="form-group">
+        <label>Votre code de parrainage</label>
+        <input type="text" id="ref-code" readonly />
+      </div>
+      <div class="form-group">
+        <label>Votre lien d'invitation</label>
+        <input type="text" id="ref-link" readonly />
+      </div>
+      <button type="button" id="copy-ref-btn" class="btn btn-orange">Copier mon lien d'invitation</button>
+    </div>
+  </main>
+
+  <footer class="footer">
+    © 2026 <span class="site-name">ViewAndEarn</span>. Tous droits réservés.
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    const alertBox = document.getElementById("profile-alert");
+    const methodSelect = document.getElementById("prof-method");
+    const customGroup = document.getElementById("prof-custom-group");
+    const customInput = document.getElementById("prof-custom-method");
+    const momoInput = document.getElementById("prof-momo");
+
+    function showAlert(msg, type = "error") {
+      alertBox.className = "alert " + type;
+      alertBox.textContent = msg;
+    }
+
+    function toggleCustomMethod() {
+      customGroup.style.display = methodSelect.value === "Autre" ? "block" : "none";
+    }
+
+    methodSelect.addEventListener("change", toggleCustomMethod);
+
+    async function loadProfile() {
+      // 1. Vérifier la session
+      const { data: sessionData } = await db.auth.getSession();
+      if (!sessionData.session) {
+        window.location.href = "index.html";
+        return;
+      }
+
+      // 2. Charger le profil
+      const { data: profile, error } = await db
+        .from("profiles")
+        .select("*")
+        .eq("id", sessionData.session.user.id)
+        .single();
+
+      if (error || !profile) {
+        window.location.href = "index.html";
+        return;
+      }
+
+      // 3. Bloquer l'accès si le compte n'est pas activé (sauf administrateur)
+      if (profile.is_active !== true && profile.is_admin !== true) {
+        window.location.href = "attente.html";
+        return;
+      }
+
+      // 4. Remplir les informations générales
+      const country = profile.country || "Autre";
+      document.getElementById("prof-email").value = profile.email || sessionData.session.user.email || "";
+      document.getElementById("prof-country").value = country;
+      document.getElementById("prof-username").value = profile.username || "";
+
+      // 5. Remplir les moyens de retrait selon le pays
+      const cfg = getCountryPayoutConfig(country);
+      methodSelect.innerHTML = "";
+      cfg.methods.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        methodSelect.appendChild(opt);
+      });
+
+      momoInput.placeholder = cfg.placeholder;
+      const saved = parseSavedPayout(profile.mobile_money, cfg.methods);
+      methodSelect.value = saved.method;
+      customInput.value = saved.customMethod;
+      momoInput.value = saved.number;
+      toggleCustomMethod();
+
+      // 6. Parrainage
+      document.getElementById("ref-code").value = profile.referral_code || "";
+      const baseUrl = window.location.href.split("#")[0].replace("profil.html", "index.html");
+      document.getElementById("ref-link").value = baseUrl + "?ref=" + (profile.referral_code || "");
+    }
+
+    document.getElementById("profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      alertBox.className = "alert";
+      alertBox.textContent = "";
+
+      const username = document.getElementById("prof-username").value.trim();
+      const method = methodSelect.value === "Autre"
+        ? customInput.value.trim()
+        : methodSelect.value;
+      const num = momoInput.value.trim();
+
+      if (num && methodSelect.value === "Autre" && !method) {
+        showAlert("Veuillez préciser le nom de votre moyen de retrait.", "error");
+        return;
+      }
+
+      const mobileMoney = num ? (method ? `${method} - ${num}` : num) : "";
+
+      const btn = document.getElementById("save-btn");
+      btn.disabled = true;
+      btn.textContent = "Enregistrement...";
+
+      const { error } = await db.rpc("update_my_profile", {
+        p_username: username,
+        p_mobile_money: mobileMoney
+      });
+
+      btn.disabled = false;
+      btn.textContent = "Enregistrer les modifications";
+
+      if (error) {
+        showAlert("Erreur : " + error.message, "error");
+      } else {
+        showAlert("Profil mis à jour avec succès !", "success");
+      }
+    });
+
+    document.getElementById("copy-ref-btn").addEventListener("click", () => {
+      const link = document.getElementById("ref-link").value;
+      navigator.clipboard.writeText(link);
+      const btn = document.getElementById("copy-ref-btn");
+      btn.textContent = "Lien copié ! ✓";
+      setTimeout(() => (btn.textContent = "Copier mon lien d'invitation"), 2000);
+    });
+
+    loadProfile();
+  </script>
+</body>
+</html>

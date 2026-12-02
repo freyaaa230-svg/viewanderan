@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Administration - ViewAndEarn</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .main-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+    .main-tab {
+      padding: 12px 6px; border-radius: 12px; border: 1px solid #262626;
+      background: #141414; color: #9ca3af; font-weight: 700; font-size: 0.85rem;
+      cursor: pointer; text-align: center;
+    }
+    .main-tab.active { background: #f97316; border-color: #f97316; color: #fff; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .admin-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .stat-mini { background: #141414; border: 1px solid #262626; border-radius: 12px; padding: 10px 6px; text-align: center; }
+    .stat-mini .num { font-size: 1.25rem; font-weight: 800; color: #fff; }
+    .stat-mini .lbl { font-size: 0.72rem; color: #9ca3af; }
+
+    .search-box {
+      width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid #2c2c2c;
+      background: #141414; color: #fff; font-size: 0.92rem; margin-bottom: 10px; box-sizing: border-box;
+    }
+    .sub-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .sub-tab {
+      padding: 9px 6px; border-radius: 9px; border: 1px solid #262626;
+      background: #141414; color: #9ca3af; font-weight: 600; font-size: 0.82rem; cursor: pointer;
+    }
+    .sub-tab.active { background: #262626; color: #fff; border-color: #52525b; }
+
+    .list-col { display: flex; flex-direction: column; gap: 12px; }
+    .mod-card { background: #141414; border: 1px solid #262626; border-radius: 14px; padding: 14px; }
+    .mod-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .mod-title { font-size: 0.98rem; font-weight: 700; color: #fff; word-break: break-word; }
+
+    .pill { font-size: 0.74rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+    .pill-warn { background: rgba(245,158,11,0.16); color: #fbbf24; }
+    .pill-ok { background: rgba(34,197,94,0.16); color: #4ade80; }
+    .pill-bad { background: rgba(239,68,68,0.16); color: #f87171; }
+
+    .meta-lines { display: flex; flex-direction: column; gap: 5px; font-size: 0.84rem; color: #9ca3af; margin-bottom: 12px; word-break: break-word; }
+    .meta-lines strong { color: #e5e7eb; }
+
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mbtn {
+      width: 100%; padding: 11px; border-radius: 10px; border: none;
+      font-weight: 700; font-size: 0.88rem; cursor: pointer;
+    }
+    .mbtn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .mbtn-green { background: #16a34a; color: #fff; }
+    .mbtn-red { background: #dc2626; color: #fff; }
+    .mbtn-dark { background: #262626; color: #e5e7eb; border: 1px solid #3f3f46; }
+    .copy-mini {
+      margin-left: 8px; padding: 3px 8px; border-radius: 6px; border: 1px solid #3f3f46;
+      background: #1f1f23; color: #f97316; font-size: 0.75rem; font-weight: 700; cursor: pointer;
+    }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="dashboard.html" class="brand">
+      <div class="brand-icon">▶</div>
+      <span class="site-name">ViewAndEarn</span>
+    </a>
+    <div class="nav-actions">
+      <button id="refresh-btn" class="icon-btn">↻ Actualiser</button>
+      <a href="dashboard.html" class="icon-btn">← Retour</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="admin-alert" class="alert"></div>
+
+    <!-- Onglets principaux -->
+    <div class="main-tabs">
+      <button class="main-tab active" data-tab="tab-users">👥 Comptes (<span id="badge-users">0</span>)</button>
+      <button class="main-tab" data-tab="tab-wd">💳 Retraits (<span id="badge-wd">0</span>)</button>
+      <button class="main-tab" data-tab="tab-videos">▶ Vidéos (<span id="badge-videos">0</span>)</button>
+    </div>
+
+    <!-- 1. COMPTES -->
+    <section id="tab-users" class="tab-panel active">
+      <div class="admin-stats">
+        <div class="stat-mini"><div class="num" id="u-pending" style="color:#fbbf24;">0</div><div class="lbl">En attente</div></div>
+        <div class="stat-mini"><div class="num" id="u-active" style="color:#4ade80;">0</div><div class="lbl">Actifs</div></div>
+        <div class="stat-mini"><div class="num" id="u-total">0</div><div class="lbl">Total</div></div>
+      </div>
+      <input type="text" id="user-search" class="search-box" placeholder="Rechercher pseudo, email ou pays..." />
+      <div class="sub-tabs" id="user-filters">
+        <button class="sub-tab active" data-val="pending">En attente</button>
+        <button class="sub-tab" data-val="active">Actifs</button>
+        <button class="sub-tab" data-val="all">Tous</button>
+      </div>
+      <div id="user-list" class="list-col"></div>
+    </section>
+
+    <!-- 2. RETRAITS -->
+    <section id="tab-wd" class="tab-panel">
+      <div class="sub-tabs" id="wd-filters">
+        <button class="sub-tab active" data-val="pending">En attente</button>
+        <button class="sub-tab" data-val="done">Traités</button>
+        <button class="sub-tab" data-val="all">Tous</button>
+      </div>
+      <div id="wd-list" class="list-col"></div>
+    </section>
+
+    <!-- 3. VIDÉOS -->
+    <section id="tab-videos" class="tab-panel">
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="section-title" style="margin-bottom: 12px;">➕ Ajouter une vidéo</div>
+        <form id="add-video-form">
+          <div class="form-group">
+            <label for="vid-title">Titre</label>
+            <input type="text" id="vid-title" placeholder="Ex: Découverte Afrique 4K" required />
+          </div>
+          <div class="form-group">
+            <label for="vid-url">Lien vidéo (YouTube / MP4)</label>
+            <input type="url" id="vid-url" placeholder="https://www.youtube.com/watch?v=..." required />
+          </div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="vid-view">Vue (FCFA)</label>
+              <input type="number" id="vid-view" value="2350" min="0" required />
+            </div>
+            <div class="form-group">
+              <label for="vid-like">Like (FCFA)</label>
+              <input type="number" id="vid-like" value="4680" min="0" required />
+            </div>
+            <div class="form-group">
+              <label for="vid-fav">Favori (FCFA)</label>
+              <input type="number" id="vid-fav" value="4650" min="0" required />
+            </div>
+          </div>
+          <button type="submit" id="add-vid-btn" class="btn btn-orange">Publier la vidéo</button>
+        </form>
+      </div>
+      <div id="video-list" class="list-col"></div>
+    </section>
+  </main>
+
+  <footer class="footer">© 2026 <span class="site-name">ViewAndEarn</span>. Administration.</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    let adminId = null, users = [], withdrawals = [], videos = [];
+    let userFilter = "pending", wdFilter = "pending";
+    const alertBox = document.getElementById("admin-alert");
+
+    function showAlert(msg, type = "success") {
+      alertBox.className = "alert " + type;
+      alertBox.textContent = msg;
+      setTimeout(() => { alertBox.className = "alert"; alertBox.textContent = ""; }, 3500);
+    }
+
+    function lineEl(label, value, extraBtn) {
+      const div = document.createElement("div");
+      const b = document.createElement("strong");
+      b.textContent = label + " : ";
+      div.appendChild(b);
+      div.appendChild(document.createTextNode(value));
+      if (extraBtn) div.appendChild(extraBtn);
+      return div;
+    }
+
+    async function init() {
+      const { data: s } = await db.auth.getSession();
+      if (!s.session) { window.location.href = "index.html"; return; }
+      adminId = s.session.user.id;
+
+      const { data: p, error } = await db.from("profiles").select("is_admin").eq("id", adminId).single();
+      if (error || !p || p.is_admin !== true) { window.location.href = "dashboard.html"; return; }
+      await loadAll();
+    }
+
+    async function loadAll() {
+      const [uRes, wRes, vRes] = await Promise.all([
+        db.rpc("admin_list_users"),
+        db.rpc("admin_list_withdrawals"),
+        db.rpc("admin_list_videos")
+      ]);
+      if (uRes.error) showAlert("Comptes : " + uRes.error.message, "error");
+      if (wRes.error) showAlert("Retraits : " + wRes.error.message, "error");
+      if (vRes.error) showAlert("Vidéos : " + vRes.error.message, "error");
+
+      users = uRes.data || [];
+      withdrawals = wRes.data || [];
+      videos = vRes.data || [];
+
+      renderUsers();
+      renderWithdrawals();
+      renderVideos();
+    }
+
+    // ===== 1. COMPTES =====
+    function renderUsers() {
+      const pendingCount = users.filter(u => !u.is_active).length;
+      document.getElementById("badge-users").textContent = pendingCount;
+      document.getElementById("u-pending").textContent = pendingCount;
+      document.getElementById("u-active").textContent = users.length - pendingCount;
+      document.getElementById("u-total").textContent = users.length;
+
+      const q = document.getElementById("user-search").value.trim().toLowerCase();
+      const list = users.filter(u => {
+        if (userFilter === "pending" && u.is_active) return false;
+        if (userFilter === "active" && !u.is_active) return false;
+        if (!q) return true;
+        return `${u.username || ""} ${u.email || ""} ${u.country || ""}`.toLowerCase().includes(q);
+      });
+
+      const el = document.getElementById("user-list");
+      el.innerHTML = "";
+      if (!list.length) { el.innerHTML = '<p style="color:var(--muted)">Aucun compte.</p>'; return; }
+
+      list.forEach(u => {
+        const card = document.createElement("div"); card.className = "mod-card";
+        const head = document.createElement("div"); head.className = "mod-head";
+        const title = document.createElement("div"); title.className = "mod-title";
+        title.textContent = (u.username || "Sans pseudo") + (u.is_admin ? " (Admin)" : "");
+        const pill = document.createElement("span");
+        pill.className = "pill " + (u.is_active ? "pill-ok" : "pill-warn");
+        pill.textContent = u.is_active ? "Actif" : "En attente";
+        head.append(title, pill);
+
+        const meta = document.createElement("div"); meta.className = "meta-lines";
+        meta.append(
+          lineEl("Email", u.email || "-"),
+          lineEl("Pays", u.country || "-"),
+          lineEl("Mobile Money", u.mobile_money || "Non renseigné"),
+          lineEl("Solde", formatFCFA(u.balance))
+        );
+        card.append(head, meta);
+
+        if (u.id !== adminId) {
+          const btn = document.createElement("button");
+          btn.className = "mbtn " + (u.is_active ? "mbtn-dark" : "mbtn-green");
+          btn.textContent = u.is_active ? "⏸ Suspendre" : "✓ Activer le compte";
+          btn.onclick = async () => {
+            btn.disabled = true;
+            const next = !u.is_active;
+            const { error } = await db.rpc("admin_set_user_active", { p_user_id: u.id, p_active: next });
+            if (error) { showAlert(error.message, "error"); btn.disabled = false; return; }
+            u.is_active = next;
+            renderUsers();
+            showAlert(next ? "Compte activé !" : "Compte suspendu.");
+          };
+          card.appendChild(btn);
+        }
+        el.appendChild(card);
+      });
+    }
+
+    // ===== 2. RETRAITS =====
+    function renderWithdrawals() {
+      const pendingCount = withdrawals.filter(w => w.status === "pending").length;
+      document.getElementById("badge-wd").textContent = pendingCount;
+
+      const list = withdrawals.filter(w => {
+        if (wdFilter === "pending") return w.status === "pending";
+        if (wdFilter === "done") return w.status !== "pending";
+        return true;
+      });
+
+      const el = document.getElementById("wd-list");
+      el.innerHTML = "";
+      if (!list.length) { el.innerHTML = '<p style="color:var(--muted)">Aucun retrait.</p>'; return; }
+
+      list.forEach(w => {
+        const card = document.createElement("div"); card.className = "mod-card";
+        const head = document.createElement("div"); head.className = "mod-head";
+        const title = document.createElement("div"); title.className = "mod-title";
+        title.textContent = `${w.username} — ${formatFCFA(w.amount_fcfa)}`;
+        const pill = document.createElement("span");
+        pill.className = "pill " + (w.status === "paid" ? "pill-ok" : w.status === "rejected" ? "pill-bad" : "pill-warn");
+        pill.textContent = w.status === "paid" ? "Payé" : w.status === "rejected" ? "Refusé" : "En attente";
+        head.append(title, pill);
+
+        const copyBtn = document.createElement("button");
+        copyBtn.className = "copy-mini";
+        copyBtn.textContent = "Copier";
+        copyBtn.onclick = () => {
+          const rawVal = w.mobile_money || "";
+          const numOnly = rawVal.includes(" - ") ? rawVal.split(" - ").slice(1).join(" - ") : rawVal;
+          navigator.clipboard.writeText(numOnly);
+          copyBtn.textContent = "Copié ✓";
+          setTimeout(() => (copyBtn.textContent = "Copier"), 1500);
+        };
+
+        const meta = document.createElement("div"); meta.className = "meta-lines";
+        meta.append(
+          lineEl("Moyen / Numéro", w.mobile_money || "-", copyBtn),
+          lineEl("Email", w.email || "-"),
+          lineEl("Demandé le", w.created_at ? new Date(w.created_at).toLocaleString("fr-FR") : "-")
+        );
+        card.append(head, meta);
+
+        if (w.status === "pending") {
+          const row = document.createElement("div"); row.className = "btn-row";
+          const okBtn = document.createElement("button");
+          okBtn.className = "mbtn mbtn-green"; okBtn.textContent = "✓ Payé";
+          okBtn.onclick = async () => {
+            okBtn.disabled = true;
+            const { error } = await db.rpc("admin_process_withdrawal", { p_withdrawal_id: w.id, p_new_status: "paid" });
+            if (error) { showAlert(error.message, "error"); okBtn.disabled = false; return; }
+            showAlert("Retrait marqué comme payé !");
+            await loadAll();
+          };
+
+          const noBtn = document.createElement("button");
+          noBtn.className = "mbtn mbtn-red"; noBtn.textContent = "✕ Refuser";
+          noBtn.onclick = async () => {
+            if (!confirm("Refuser ce retrait et rembourser le solde de l'utilisateur ?")) return;
+            noBtn.disabled = true;
+            const { error } = await db.rpc("admin_process_withdrawal", { p_withdrawal_id: w.id, p_new_status: "rejected" });
+            if (error) { showAlert(error.message, "error"); noBtn.disabled = false; return; }
+            showAlert("Retrait refusé et solde remboursé.");
+            await loadAll();
+          };
+          row.append(okBtn, noBtn);
+          card.appendChild(row);
+        }
+        el.appendChild(card);
+      });
+    }
+
+    // ===== 3. VIDÉOS =====
+    function renderVideos() {
+      document.getElementById("badge-videos").textContent = videos.length;
+      const el = document.getElementById("video-list");
+      el.innerHTML = "";
+      if (!videos.length) { el.innerHTML = '<p style="color:var(--muted)">Aucune vidéo ajoutée.</p>'; return; }
+
+      videos.forEach(v => {
+        const card = document.createElement("div"); card.className = "mod-card";
+        const head = document.createElement("div"); head.className = "mod-head";
+        const title = document.createElement("div"); title.className = "mod-title"; title.textContent = v.title;
+        const pill = document.createElement("span");
+        pill.className = "pill " + (v.is_active ? "pill-ok" : "pill-bad");
+        pill.textContent = v.is_active ? "Active" : "Masquée";
+        head.append(title, pill);
+
+        const meta = document.createElement("div"); meta.className = "meta-lines";
+        meta.append(
+          lineEl("Gains", `Vue ${formatFCFA(v.reward_view)} | Like ${formatFCFA(v.reward_like)} | Favori ${formatFCFA(v.reward_fav)}`),
+          lineEl("URL", v.video_url)
+        );
+        card.append(head, meta);
+
+        const row = document.createElement("div"); row.className = "btn-row";
+        const togBtn = document.createElement("button");
+        togBtn.className = "mbtn mbtn-dark";
+        togBtn.textContent = v.is_active ? "Masquer" : "Activer";
+        togBtn.onclick = async () => {
+          const { error } = await db.rpc("admin_toggle_video", { p_video_id: v.id, p_active: !v.is_active });
+          if (error) { showAlert(error.message, "error"); return; }
+          v.is_active = !v.is_active;
+          renderVideos();
+          showAlert("Statut vidéo mis à jour.");
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "mbtn mbtn-red"; delBtn.textContent = "Supprimer";
+        delBtn.onclick = async () => {
+          if (!confirm("Supprimer cette vidéo ?")) return;
+          const { error } = await db.rpc("admin_delete_video", { p_video_id: v.id });
+          if (error) { showAlert(error.message, "error"); return; }
+          videos = videos.filter(item => item.id !== v.id);
+          renderVideos();
+          showAlert("Vidéo supprimée.");
+        };
+        row.append(togBtn, delBtn);
+        card.appendChild(row);
+        el.appendChild(card);
+      });
+    }
+
+    document.getElementById("add-video-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("add-vid-btn");
+      btn.disabled = true; btn.textContent = "Ajout...";
+      const { error } = await db.rpc("admin_add_video", {
+        p_title: document.getElementById("vid-title").value.trim(),
+        p_video_url: document.getElementById("vid-url").value.trim(),
+        p_reward_view: parseInt(document.getElementById("vid-view").value, 10),
+        p_reward_like: parseInt(document.getElementById("vid-like").value, 10),
+        p_reward_fav: parseInt(document.getElementById("vid-fav").value, 10),
+        p_duration_sec: 30
+      });
+      btn.disabled = false; btn.textContent = "Publier la vidéo";
+      if (error) { showAlert(error.message, "error"); return; }
+      e.target.reset();
+      document.getElementById("vid-view").value = 2350;
+      document.getElementById("vid-like").value = 4680;
+      document.getElementById("vid-fav").value = 4650;
+      showAlert("Vidéo ajoutée !");
+      await loadAll();
+    });
+
+    // Navigation & filtres
+    document.querySelectorAll(".main-tab").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".main-tab, .tab-panel").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      };
+    });
+    document.querySelectorAll("#user-filters .sub-tab").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#user-filters .sub-tab").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active"); userFilter = btn.dataset.val; renderUsers();
+      };
+    });
+    document.querySelectorAll("#wd-filters .sub-tab").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#wd-filters .sub-tab").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active"); wdFilter = btn.dataset.val; renderWithdrawals();
+      };
+    });
+    document.getElementById("user-search").addEventListener("input", renderUsers);
+    document.getElementById("refresh-btn").addEventListener("click", loadAll);
+
+    init();
+  </script>
+</body>
+</html>

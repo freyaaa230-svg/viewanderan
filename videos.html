@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vidéos disponibles - ViewAndEarn</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .bal-pill {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #fff; font-weight: 700; font-size: 0.85rem;
+      padding: 6px 12px; border-radius: 999px;
+    }
+    .v-header { margin-bottom: 16px; }
+    .v-header h1 {
+      font-size: 1.45rem; font-weight: 800; color: #fff;
+      margin: 0 0 6px; display: flex; align-items: center; gap: 8px;
+    }
+    .v-header p { margin: 0; font-size: 0.9rem; color: #9ca3af; }
+
+    .v-search-wrap {
+      position: relative; margin-bottom: 18px;
+    }
+    .v-search-icon {
+      position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+      color: #9ca3af; pointer-events: none;
+    }
+    .v-search {
+      width: 100%; padding: 13px 14px 13px 40px; border-radius: 12px;
+      border: 1px solid #262626; background: #141414; color: #fff;
+      font-size: 0.94rem; box-sizing: border-box;
+    }
+
+    .v-list { display: flex; flex-direction: column; gap: 18px; }
+    .v-card {
+      background: #141414; border: 1px solid #262626;
+      border-radius: 16px; padding: 14px;
+    }
+    .v-thumb-box {
+      position: relative; width: 100%; aspect-ratio: 16 / 9;
+      background: #e5e7eb; border-radius: 12px; overflow: hidden;
+      margin-bottom: 14px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .v-thumb-box img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .v-thumb-box iframe, .v-thumb-box video {
+      width: 100%; height: 100%; border: 0; display: block;
+    }
+    .v-play-circle {
+      position: absolute; width: 58px; height: 58px; border-radius: 50%;
+      background: #ef4444; color: #fff; display: flex;
+      align-items: center; justify-content: center; font-size: 1.35rem;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.35); padding-left: 3px;
+    }
+
+    .v-title { font-size: 1.1rem; font-weight: 800; color: #fff; margin-bottom: 10px; }
+
+    .v-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .v-badge {
+      font-size: 0.78rem; font-weight: 700; padding: 5px 10px; border-radius: 8px;
+    }
+    .vb-blue { background: rgba(59,130,246,0.18); color: #60a5fa; }
+    .vb-red { background: rgba(239,68,68,0.18); color: #f87171; }
+    .vb-amber { background: rgba(245,158,11,0.18); color: #fbbf24; }
+
+    .v-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .v-act-btn {
+      padding: 9px 13px; border-radius: 10px; font-weight: 700;
+      font-size: 0.85rem; cursor: pointer; display: inline-flex;
+      align-items: center; gap: 6px; background: transparent;
+    }
+    .v-act-btn:disabled { opacity: 0.65; cursor: default; }
+
+    .btn-view { background: rgba(59,130,246,0.2); color: #60a5fa; border: 1px solid rgba(59,130,246,0.4); }
+    .btn-view.done { background: #1e3a8a; color: #bfdbfe; border-color: #3b82f6; }
+
+    .btn-like { color: #f87171; border: 1px solid rgba(239,68,68,0.45); }
+    .btn-like.done { background: rgba(239,68,68,0.25); color: #fecaca; border-color: #ef4444; }
+
+    .btn-fav { color: #fbbf24; border: 1px solid rgba(245,158,11,0.45); }
+    .btn-fav.done { background: rgba(245,158,11,0.25); color: #fde68a; border-color: #f59e0b; }
+
+    .v-yt-link {
+      display: inline-flex; align-items: center; gap: 6px;
+      color: #9ca3af; font-size: 0.83rem; text-decoration: none;
+    }
+    .v-yt-link:hover { color: #fff; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="dashboard.html" class="brand">
+      <div class="brand-icon">▶</div>
+      <span class="site-name">ViewAndEarn</span>
+    </a>
+    <div class="nav-actions">
+      <span class="bal-pill" id="top-balance">0 FCFA</span>
+      <a href="dashboard.html" class="icon-btn">← Retour</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="v-header">
+      <h1><span style="color:#ef4444;">▷</span> Vidéos disponibles</h1>
+      <p>Regardez des vidéos et gagnez des récompenses</p>
+    </div>
+
+    <div class="v-search-wrap">
+      <span class="v-search-icon">🔍</span>
+      <input type="text" id="video-search" class="v-search" placeholder="Rechercher une vidéo..." />
+    </div>
+
+    <div id="vid-alert" class="alert"></div>
+
+    <div id="video-list" class="v-list">
+      <p style="color: var(--muted); font-size: 0.9rem;">Chargement des vidéos...</p>
+    </div>
+  </main>
+
+  <footer class="footer">© 2026 <span class="site-name">ViewAndEarn</span>. Tous droits réservés.</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    let userId = null, videos = [], viewedIds = new Set(), likedIds = new Set(), favIds = new Set();
+
+    function showAlert(msg, type = "success") {
+      const box = document.getElementById("vid-alert");
+      box.className = "alert " + type;
+      box.textContent = msg;
+      setTimeout(() => { box.className = "alert"; box.textContent = ""; }, 3500);
+    }
+
+    function getYoutubeId(url) {
+      const m = (url || "").match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+      return m ? m[1] : null;
+    }
+
+    async function init() {
+      const { data: s } = await db.auth.getSession();
+      if (!s.session) { window.location.href = "index.html"; return; }
+      userId = s.session.user.id;
+
+      const { data: p, error } = await db.from("profiles").select("*").eq("id", userId).single();
+      if (error || !p) { window.location.href = "index.html"; return; }
+      if (p.is_active !== true && p.is_admin !== true) { window.location.href = "attente.html"; return; }
+
+      document.getElementById("top-balance").textContent = formatFCFA(p.balance);
+      await loadData();
+    }
+
+    async function loadData() {
+      const [vRes, vwRes, lkRes, fvRes] = await Promise.all([
+        db.from("videos").select("*").eq("is_active", true).order("created_at", { ascending: false }),
+        db.from("video_views").select("video_id").eq("user_id", userId),
+        db.from("video_likes").select("video_id").eq("user_id", userId),
+        db.from("video_favorites").select("video_id").eq("user_id", userId)
+      ]);
+      if (vRes.error) showAlert("Erreur vidéos : " + vRes.error.message, "error");
+
+      videos = vRes.data || [];
+      viewedIds = new Set((vwRes.data || []).map(x => x.video_id));
+      likedIds = new Set((lkRes.data || []).map(x => x.video_id));
+      favIds = new Set((fvRes.data || []).map(x => x.video_id));
+      renderVideos();
+    }
+
+    async function claimAction(videoId, action, btn) {
+      btn.disabled = true;
+      const { data, error } = await db.rpc("claim_video_action", {
+        p_video_id: videoId,
+        p_action: action
+      });
+
+      if (error) {
+        showAlert("Erreur : " + error.message, "error");
+        btn.disabled = false;
+        return;
+      }
+
+      if (action === "view") viewedIds.add(videoId);
+      if (action === "like") likedIds.add(videoId);
+      if (action === "fav") favIds.add(videoId);
+
+      if (data && data.credited) {
+        document.getElementById("top-balance").textContent = formatFCFA(data.balance);
+        showAlert(`+${formatFCFA(data.reward)} ajoutés à votre solde !`, "success");
+      } else {
+        showAlert((data && data.message) || "Déjà validé.", "error");
+      }
+      renderVideos();
+    }
+
+    function renderVideos() {
+      const q = document.getElementById("video-search").value.trim().toLowerCase();
+      const list = videos.filter(v => !q || (v.title || "").toLowerCase().includes(q));
+
+      const el = document.getElementById("video-list");
+      el.innerHTML = "";
+      if (!list.length) {
+        el.innerHTML = '<p style="color:var(--muted)">Aucune vidéo disponible.</p>';
+        return;
+      }
+
+      list.forEach(v => {
+        const card = document.createElement("div");
+        card.className = "v-card";
+
+        // Aperçu vidéo cliquable
+        const thumbBox = document.createElement("div");
+        thumbBox.className = "v-thumb-box";
+        const ytId = getYoutubeId(v.video_url);
+        if (ytId) {
+          const img = document.createElement("img");
+          img.src = `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+          img.alt = v.title;
+          thumbBox.appendChild(img);
+        }
+        const playCircle = document.createElement("div");
+        playCircle.className = "v-play-circle";
+        playCircle.textContent = "▶";
+        thumbBox.appendChild(playCircle);
+
+        thumbBox.onclick = () => {
+          thumbBox.innerHTML = "";
+          if (ytId) {
+            const ifr = document.createElement("iframe");
+            ifr.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0`;
+            ifr.allow = "autoplay; encrypted-media; picture-in-picture";
+            ifr.allowFullscreen = true;
+            thumbBox.appendChild(ifr);
+          } else if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(v.video_url || "")) {
+            const vid = document.createElement("video");
+            vid.src = v.video_url; vid.controls = true; vid.autoplay = true; vid.playsInline = true;
+            thumbBox.appendChild(vid);
+          } else {
+            window.open(v.video_url, "_blank", "noopener");
+          }
+        };
+
+        const title = document.createElement("div");
+        title.className = "v-title";
+        title.textContent = v.title;
+
+        // 3 badges de gains fixes
+        const badges = document.createElement("div");
+        badges.className = "v-badges";
+        const bView = document.createElement("span");
+        bView.className = "v-badge vb-blue";
+        bView.textContent = "Vue: " + formatFCFA(v.reward_view);
+
+        const bLike = document.createElement("span");
+        bLike.className = "v-badge vb-red";
+        bLike.textContent = "Like: " + formatFCFA(v.reward_like);
+
+        const bFav = document.createElement("span");
+        bFav.className = "v-badge vb-amber";
+        bFav.textContent = "Favori: " + formatFCFA(v.reward_fav);
+
+        badges.append(bView, bLike, bFav);
+
+        // 3 boutons d'action
+        const actions = document.createElement("div");
+        actions.className = "v-actions";
+
+        const isViewed = viewedIds.has(v.id);
+        const btnView = document.createElement("button");
+        btnView.className = "v-act-btn btn-view" + (isViewed ? " done" : "");
+        btnView.textContent = isViewed ? "✓ Vu" : "👁️ Marquer vu";
+        btnView.disabled = isViewed;
+        btnView.onclick = () => claimAction(v.id, "view", btnView);
+
+        const isLiked = likedIds.has(v.id);
+        const btnLike = document.createElement("button");
+        btnLike.className = "v-act-btn btn-like" + (isLiked ? " done" : "");
+        btnLike.textContent = isLiked ? "❤️ Aimé" : "♡ Aimer";
+        btnLike.disabled = isLiked;
+        btnLike.onclick = () => claimAction(v.id, "like", btnLike);
+
+        const isFaved = favIds.has(v.id);
+        const btnFav = document.createElement("button");
+        btnFav.className = "v-act-btn btn-fav" + (isFaved ? " done" : "");
+        btnFav.textContent = isFaved ? "⭐ Favori" : "☆ Favoris";
+        btnFav.disabled = isFaved;
+        btnFav.onclick = () => claimAction(v.id, "fav", btnFav);
+
+        actions.append(btnView, btnLike, btnFav);
+
+        // Lien YouTube externe
+        const ytLink = document.createElement("a");
+        ytLink.className = "v-yt-link";
+        ytLink.href = v.video_url;
+        ytLink.target = "_blank";
+        ytLink.rel = "noopener";
+        ytLink.textContent = "↗ Voir sur YouTube";
+
+        card.append(thumbBox, title, badges, actions, ytLink);
+        el.appendChild(card);
+      });
+    }
+
+    document.getElementById("video-search").addEventListener("input", renderVideos);
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Connexion - ViewAndEarn</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="auth-wrapper">
+    <div class="auth-header">
+      <div class="brand">
+        <div class="brand-icon">▶</div>
+        <span class="site-name">ViewAndEarn</span>
+      </div>
+      <p id="auth-subtitle">Connectez-vous à votre compte</p>
+    </div>
+
+    <div class="auth-card">
+      <div id="alert-box" class="alert"></div>
+
+      <!-- FORMULAIRE CONNEXION -->
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-email">Email</label>
+          <input type="email" id="login-email" placeholder="votre@email.com" required />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Mot de passe</label>
+          <input type="password" id="login-password" placeholder="••••••••" required />
+        </div>
+        <button type="submit" id="login-btn" class="btn btn-orange">Se connecter</button>
+        <div class="auth-switch">
+          Pas encore de compte ? <a id="show-signup">Inscrivez-vous</a>
+        </div>
+      </form>
+
+      <!-- FORMULAIRE INSCRIPTION -->
+      <form id="signup-form" style="display: none;">
+        <div class="form-group">
+          <label for="signup-username">Pseudo</label>
+          <input type="text" id="signup-username" placeholder="Ex: Sami229" required />
+        </div>
+        <div class="form-group">
+          <label for="signup-email">Email</label>
+          <input type="email" id="signup-email" placeholder="votre@email.com" required />
+        </div>
+        <div class="form-group">
+          <label for="signup-country">Pays</label>
+          <select id="signup-country" required>
+            <option value="Bénin">Bénin</option>
+            <option value="Burkina Faso">Burkina Faso</option>
+            <option value="Côte d'Ivoire">Côte d'Ivoire</option>
+            <option value="Togo">Togo</option>
+            <option value="Sénégal">Sénégal</option>
+            <option value="Mali">Mali</option>
+            <option value="Niger">Niger</option>
+            <option value="Cameroun">Cameroun</option>
+            <option value="Autre">Autre</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="signup-ref">Code de parrainage (optionnel)</label>
+          <input type="text" id="signup-ref" placeholder="Ex: A1B2C3D4" />
+        </div>
+        <div class="form-group">
+          <label for="signup-password">Mot de passe (min. 6 caractères)</label>
+          <input type="password" id="signup-password" minlength="6" placeholder="••••••••" required />
+        </div>
+        <button type="submit" id="signup-btn" class="btn btn-orange">Créer mon compte</button>
+        <div class="auth-switch">
+          Déjà un compte ? <a id="show-login">Se connecter</a>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <footer class="footer">
+    © 2026 <span class="site-name">ViewAndEarn</span>. Tous droits réservés.
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+<script>
+    const loginForm = document.getElementById("login-form");
+    const signupForm = document.getElementById("signup-form");
+    const subtitle = document.getElementById("auth-subtitle");
+    const alertBox = document.getElementById("alert-box");
+
+    function showAlert(msg, type = "error") {
+      alertBox.className = "alert " + type;
+      alertBox.textContent = msg;
+    }
+
+    function clearAlert() {
+      alertBox.className = "alert";
+      alertBox.textContent = "";
+    }
+
+    // Redirige vers dashboard.html si actif, sinon attente.html
+    async function redirectByStatus(user) {
+      const { data: profile, error } = await db
+        .from("profiles")
+        .select("is_active")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (!error && profile && profile.is_active === true) {
+        window.location.href = "dashboard.html";
+      } else {
+        window.location.href = "attente.html";
+      }
+    }
+
+    // Si déjà connecté, vérifier son statut
+    (async () => {
+      const { data } = await db.auth.getSession();
+      if (data.session && data.session.user) {
+        await redirectByStatus(data.session.user);
+      }
+    })();
+
+    // Pré-remplir le code parrainage si ?ref= dans l'URL
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("ref")) {
+      document.getElementById("signup-ref").value = urlParams.get("ref");
+      loginForm.style.display = "none";
+      signupForm.style.display = "block";
+      subtitle.textContent = "Créez votre compte gratuitement";
+    }
+
+    document.getElementById("show-signup").addEventListener("click", () => {
+      clearAlert();
+      loginForm.style.display = "none";
+      signupForm.style.display = "block";
+      subtitle.textContent = "Créez votre compte gratuitement";
+    });
+
+    document.getElementById("show-login").addEventListener("click", () => {
+      clearAlert();
+      signupForm.style.display = "none";
+      loginForm.style.display = "block";
+      subtitle.textContent = "Connectez-vous à votre compte";
+    });
+
+    // Connexion
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlert();
+      const btn = document.getElementById("login-btn");
+      btn.disabled = true;
+      btn.textContent = "Connexion...";
+
+      const email = document.getElementById("login-email").value.trim();
+      const password = document.getElementById("login-password").value;
+
+      const { data, error } = await db.auth.signInWithPassword({ email, password });
+
+      btn.disabled = false;
+      btn.textContent = "Se connecter";
+
+      if (error) {
+        showAlert("Email ou mot de passe incorrect.");
+      } else if (data.user) {
+        await redirectByStatus(data.user);
+      }
+    });
+
+    // Inscription -> redirection directe vers attente.html
+    signupForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlert();
+      const btn = document.getElementById("signup-btn");
+      btn.disabled = true;
+      btn.textContent = "Création...";
+
+      const username = document.getElementById("signup-username").value.trim();
+      const email = document.getElementById("signup-email").value.trim();
+      const country = document.getElementById("signup-country").value;
+      const referredBy = document.getElementById("signup-ref").value.trim();
+      const password = document.getElementById("signup-password").value;
+
+      const { data, error } = await db.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            username: username,
+            country: country,
+            referred_by_code: referredBy
+          }
+        }
+      });
+
+      btn.disabled = false;
+      btn.textContent = "Créer mon compte";
+
+      if (error) {
+        showAlert("Erreur : " + error.message);
+      } else {
+        sessionStorage.setItem("pending_user", JSON.stringify({ email, country }));
+        window.location.href = "attente.html";
+      }
+    });
+  </script>
+</body>
+</html>

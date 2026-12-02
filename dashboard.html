@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tableau de bord - ViewAndEarn</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="dashboard.html" class="brand">
+      <div class="brand-icon">▶</div>
+      <span class="site-name">ViewAndEarn</span>
+    </a>
+    <div class="nav-actions">
+      <a href="admin.html" id="admin-link" class="icon-btn" style="display: none; border-color: #f97316; color: #f97316;">Admin</a>
+      <a href="retraits.html" class="icon-btn">💳 Retraits</a>
+      <a href="profil.html" class="icon-btn">👤 Profil</a>
+      <button id="logout-btn" class="icon-btn" title="Se déconnecter">Quitter</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Carte de solde -->
+    <div class="balance-card">
+      <div>
+        <div class="greeting">Bonjour, <span id="user-name">...</span> 👋</div>
+        <div class="sub">Votre solde actuel</div>
+        <div class="amount" id="user-balance">0 FCFA</div>
+      </div>
+      <a href="retraits.html" class="wallet-badge" title="Gérer mes retraits">💼</a>
+    </div>
+
+    <!-- Statistiques -->
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-icon" style="background: rgba(59,130,246,0.15); color: #60a5fa;">👁️</div>
+        <div class="stat-val" id="stat-views">0</div>
+        <div class="stat-label">Vues</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-icon" style="background: rgba(239,68,68,0.15); color: #f87171;">❤️</div>
+        <div class="stat-val" id="stat-likes">0</div>
+        <div class="stat-label">J'aime</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-icon" style="background: rgba(245,158,11,0.15); color: #fbbf24;">⭐</div>
+        <div class="stat-val" id="stat-favs">0</div>
+        <div class="stat-label">Favoris</div>
+      </div>
+    </div>
+
+    <!-- Actions principales -->
+    <div class="actions-grid">
+      <a href="videos.html" class="action-card primary">
+        <div style="font-size: 1.5rem;">▶</div>
+        <div class="title">Vidéos</div>
+        <div class="desc">Gagner maintenant</div>
+      </a>
+      <a href="profil.html#parrainage" class="action-card secondary">
+        <div style="font-size: 1.5rem;">👥</div>
+        <div class="title">Parrainage</div>
+        <div class="desc">Inviter des amis</div>
+      </a>
+    </div>
+
+    <!-- Légende -->
+    <div class="card">
+      <div style="font-size: 0.78rem; color: var(--muted); font-weight: 700; letter-spacing: 0.5px;">
+        LÉGENDE DES COULEURS
+      </div>
+      <div class="legend-grid">
+        <div class="legend-item"><span class="dot" style="background:#ef4444;"></span> Rouge — Action, J'aime</div>
+        <div class="legend-item"><span class="dot" style="background:#22c55e;"></span> Vert — Gains, payé</div>
+        <div class="legend-item"><span class="dot" style="background:#3b82f6;"></span> Bleu — Vues, infos</div>
+        <div class="legend-item"><span class="dot" style="background:#f59e0b;"></span> Ambre — En attente</div>
+      </div>
+    </div>
+
+    <!-- Transactions récentes -->
+    <div class="card">
+      <div class="section-title">
+        <span>📈 Transactions récentes</span>
+        <a href="retraits.html" style="font-size: 0.8rem; color: var(--orange); text-decoration: none;">Voir retraits →</a>
+      </div>
+      <div id="tx-list">
+        <p style="color: var(--muted); font-size: 0.88rem;">Chargement...</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    © 2026 <span class="site-name">ViewAndEarn</span>. Tous droits réservés.
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    async function loadDashboard() {
+      // 1. Vérifier si l'utilisateur est connecté
+      const { data: sessionData } = await db.auth.getSession();
+      if (!sessionData.session) {
+        window.location.href = "index.html";
+        return;
+      }
+
+      const userId = sessionData.session.user.id;
+
+      // 2. Charger le profil
+      const { data: profile, error } = await db
+        .from("profiles")
+        .select("*")
+        .eq("id", userId)
+        .single();
+
+      if (error || !profile) {
+        alert("Impossible de charger le profil.");
+        return;
+      }
+
+      // 3. Bloquer l'accès si le compte n'est pas activé (sauf administrateur)
+      if (profile.is_active !== true && profile.is_admin !== true) {
+        window.location.href = "attente.html";
+        return;
+      }
+
+      sessionStorage.removeItem("pending_user");
+
+      // 4. Afficher les informations utilisateur
+      document.getElementById("user-name").textContent = profile.username || "Utilisateur";
+      document.getElementById("user-balance").textContent = formatFCFA(profile.balance);
+      if (profile.is_admin === true) {
+        document.getElementById("admin-link").style.display = "inline-block";
+      }
+
+      // 5. Charger les compteurs et transactions
+      const [viewsRes, likesRes, favsRes, txRes] = await Promise.all([
+        db.from("video_views").select("*", { count: "exact", head: true }).eq("user_id", userId),
+        db.from("video_likes").select("*", { count: "exact", head: true }).eq("user_id", userId),
+        db.from("video_favorites").select("*", { count: "exact", head: true }).eq("user_id", userId),
+        db.from("transactions").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(10)
+      ]);
+
+      document.getElementById("stat-views").textContent = viewsRes.count || 0;
+      document.getElementById("stat-likes").textContent = likesRes.count || 0;
+      document.getElementById("stat-favs").textContent = favsRes.count || 0;
+
+      // 6. Afficher les transactions récentes
+      const txList = document.getElementById("tx-list");
+      txList.innerHTML = "";
+      const txs = txRes.data || [];
+
+      if (txs.length === 0) {
+        const empty = document.createElement("p");
+        empty.style.color = "var(--muted)";
+        empty.style.fontSize = "0.88rem";
+        empty.textContent = "Aucune transaction pour le moment. Regardez votre première vidéo !";
+        txList.appendChild(empty);
+        return;
+      }
+
+      txs.forEach((tx) => {
+        const item = document.createElement("div");
+        item.className = "tx-item";
+
+        const left = document.createElement("div");
+        const desc = document.createElement("div");
+        desc.className = "tx-desc";
+        desc.textContent = tx.description;
+
+        const date = document.createElement("div");
+        date.className = "tx-date";
+        date.textContent = new Date(tx.created_at).toLocaleString("fr-FR");
+
+        left.appendChild(desc);
+        left.appendChild(date);
+
+        const right = document.createElement("div");
+        const isPlus = tx.amount_fcfa >= 0;
+        right.className = "tx-amount " + (isPlus ? "plus" : "minus");
+        right.textContent = (isPlus ? "+" : "") + formatFCFA(tx.amount_fcfa);
+
+        item.appendChild(left);
+        item.appendChild(right);
+        txList.appendChild(item);
+      });
+    }
+
+    document.getElementById("logout-btn").addEventListener("click", async () => {
+      await db.auth.signOut();
+      sessionStorage.removeItem("pending_user");
+      window.location.href = "index.html";
+    });
+
+    loadDashboard();
+  </script>
+</body>
+</html>
